@@ -1,85 +1,76 @@
-"""Web remote + JSON API (stdlib only). Optional token via GRENSTATION_TOKEN."""
+"""GrenStation web console + JSON API (stdlib only, original implementation).
+
+Pages: Home Catalog Schedule Guide Stations Remote Manage.
+Optional token via GRENSTATION_TOKEN env / X-GrenStation-Token header.
+"""
 from __future__ import annotations
 import json, os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
 from .app import GrenStation
 
-REMOTE_HTML = """<!doctype html><html><head><meta charset=utf-8>
-<meta name=viewport content="width=device-width,initial-scale=1">
-<title>GrenStation Remote</title><style>
-body{font-family:system-ui;background:linear-gradient(#ffd9c2,#ffb3c6);color:#3c1428;margin:0;padding:16px}
-h1{margin:4px 0}button{background:#fff6ea;border:3px solid #ffbd41;padding:16px;font-size:20px;
-font-weight:700;width:31%;margin:1%;cursor:pointer}button:active{background:#ff5810;color:#fff}
-#now{background:#1f2a37;color:#ffd9c2;padding:14px;font-size:18px}
-.chan{width:98%;text-align:left;font-size:17px;padding:12px}</style></head><body>
-<h1>🦊 GrenStation</h1><div id=now>Loading…</div>
-<button onclick="post('/api/channel/down')">CH −</button>
-<button onclick="tune(3)">GUIDE</button>
-<button onclick="post('/api/channel/up')">CH +</button>
-<button onclick="post('/api/pause')">⏯</button>
-<button onclick="vol(-5)">VOL −</button>
-<button onclick="vol(5)">VOL +</button>
-<div id=list></div><script>
-const tok=new URLSearchParams(location.search).get('token')||'';
-const H={'Content-Type':'application/json','X-GrenStation-Token':tok};
-async function post(p,b={}){await fetch(p,{method:'POST',headers:H,body:JSON.stringify(b)});load()}
-function tune(n){post('/api/tune',{channel:n})}
-function vol(d){post('/api/volume',{delta:d})}
-async function load(){
- const s=await(await fetch('/api/status',{headers:H})).json();
- now.textContent='CH '+s.channel+' '+s.name+' — '+s.now+(s.next?'  •  Next: '+s.next:'');
- const g=await(await fetch('/api/guide',{headers:H})).json();
- list.innerHTML=g.map(c=>`<button class=chan onclick="tune(${c.number})">${c.number} ${c.name} — ${c.now}</button>`).join('');
-}
-load();setInterval(load,10000);
-</script></body></html>"""
+PAGES = {"/", "/catalog", "/schedule", "/guide", "/stations", "/remote", "/manage"}
+WEB_HTML = '<!doctype html><html><head><meta charset=utf-8>\n<meta name=viewport content="width=device-width,initial-scale=1"><title>GrenStation 🦊</title>\n<style>\n*{box-sizing:border-box}body{margin:0;font-family:system-ui;background:#fff3e4;color:#3c1428}\nbody.navy{background:#101826;color:#ffe8d6}body.cream{background:#fffaf0}\nheader{background:linear-gradient(90deg,#ffd9c2,#ffb3c6);border-bottom:4px solid #ffbd41;padding:10px 18px;position:sticky;top:0;z-index:5}\n.brand{font-weight:900;letter-spacing:.12em;color:#ff5810;font-size:20px}\nnav{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}nav a{color:#3c1428;text-decoration:none;font-weight:700;padding:7px 12px;border:2px solid transparent}\nnav a.active{background:#1f2a37;color:#ffd9c2;border-color:#ffbd41}body.navy nav a{color:#3c1428}\nmain{max-width:1180px;margin:22px auto;padding:0 16px 40px}.card{background:rgba(255,255,255,.82);border:2px solid #ffbd41;padding:20px;margin-bottom:18px;box-shadow:0 8px 24px rgba(60,20,40,.12)}\nbody.navy .card{background:#1b2738;color:#ffe8d6}h1{color:#ff5810;margin:0 0 14px}h2{color:#d94f70}\ntable{width:100%;border-collapse:collapse;font-size:14px}th,td{border:1px solid #e8b98a;padding:8px;text-align:left}th{background:#1f2a37;color:#ffd9c2}\ntr:nth-child(even) td{background:#fff0df}body.navy tr:nth-child(even) td{background:#24334a}\nbutton,input,select{font:inherit;padding:9px 12px;border:2px solid #ffbd41;background:#fff;color:#3c1428}\nbutton{background:#ff5810;color:#fff;font-weight:800;cursor:pointer}button.alt{background:#fff;color:#d94f70}\n.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.field{display:grid;gap:5px}.grow{flex:1;min-width:200px}\n.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}.station{border:2px solid #ffbd41;padding:16px;background:#fff8ef}\nbody.navy .station{background:#24334a}.num{float:right;color:#ff5810;font-weight:900}.tag{display:inline-block;background:#ffb3c6;padding:2px 8px;font-size:11px;font-weight:900}\n.guide{overflow:auto}.guide table{min-width:900px}.slot{background:#ffe0c7!important;font-weight:700}.empty{color:#8a6a55;font-style:italic}\n.remote{width:min(320px,94vw);margin:auto;background:linear-gradient(#ffd9c2,#ffb3c6);border:3px solid #ffbd41;border-radius:22px;padding:12px}\n#now{background:#1f2a37;color:#ffd9c2;padding:8px;border-radius:12px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:9px}.keys button{border-radius:12px;background:#fff;color:#3c1428}\n#chanlist{margin-top:9px;max-height:240px;overflow:auto;display:grid;gap:5px}#chanlist button{text-align:left;background:#fff;color:#3c1428;font-size:12px}\n.msg{min-height:22px;font-weight:700;color:#d94f70}.small{font-size:13px;opacity:.8}\n</style></head><body>\n<header><div class=brand>🦊 GRENSTATION</div><nav id=nav></nav></header>\n<main id=app>Loading…</main>\n<script>\nconst pages=[[\'home\',\'Home\',\'/\'],[\'catalog\',\'Catalog\',\'/catalog\'],[\'schedule\',\'Schedule\',\'/schedule\'],[\'guide\',\'Guide\',\'/guide\'],[\'stations\',\'Stations\',\'/stations\'],[\'remote\',\'Remote\',\'/remote\'],[\'manage\',\'Manage\',\'/manage\']];\nconst path=location.pathname.replace(/\\/$/,\'\')||\'/\';\nconst page=(pages.find(p=>p[2]===path)||pages[0])[0];\nnav.innerHTML=pages.map(p=>`<a href="${p[2]}" class="${p[0]===page?\'active\':\'\'}">${p[1]}</a>`).join(\'\');\nconst tok=new URLSearchParams(location.search).get(\'token\')||localStorage.getItem(\'grenToken\')||\'\';\nif(tok)localStorage.setItem(\'grenToken\',tok);\nconst H={\'Content-Type\':\'application/json\',\'X-GrenStation-Token\':tok};\nconst esc=s=>String(s??\'\').replace(/[&<>"\']/g,c=>({\'&\':\'&amp;\',\'<\':\'&lt;\',\'>\':\'&gt;\',\'"\':\'&quot;\',"\'":\'&#39;\'}[c]));\nasync function api(p,opt={}){const r=await fetch(p,{headers:H,...opt});const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);return d}\nconst post=(p,b={})=>api(p,{method:\'POST\',body:JSON.stringify(b)});\nconst fmt=t=>t?new Date(t*1000).toLocaleString():\'—\';\nconst clock=t=>t?new Date(t*1000).toLocaleTimeString([],{hour:\'2-digit\',minute:\'2-digit\'}):\'—\';\nfunction note(t){const e=document.getElementById(\'msg\');if(e)e.textContent=t}\nasync function home(){\n const [s,sum]=await Promise.all([api(\'/api/status\'),api(\'/api/summary\')]);\n app.innerHTML=`<section class=card><h1>On Now</h1><p><b>CH ${s.channel} ${esc(s.name)}</b> — ${esc(s.now)}${s.next?` • Next: ${esc(s.next)}`:\'\'}</p>\n <button onclick="location.href=\'/guide\'">View Full Guide</button> <button class=alt onclick="location.href=\'/remote\'">Mini Remote</button></section>\n <section class=card><h1>Station Summary</h1><div class=guide><table><tr><th>Network</th><th>Channel</th><th>Catalog Entries</th><th>Total Duration</th><th>Schedule Start</th><th>Schedule End</th></tr>\n ${sum.map(c=>`<tr><td><b>${esc(c.name)}</b></td><td>${c.number}</td><td>${c.entries}</td><td>${c.duration_hours} hrs</td><td>${fmt(c.schedule_start)}</td><td>${fmt(c.schedule_end)}</td></tr>`).join(\'\')}</table></div>\n <p class=small>Tickers and break-ins live on Manage. GrenStation 🦊 Peach Fox TV.</p></section>`;\n}\nasync function catalog(){\n const sum=await api(\'/api/summary\');\n app.innerHTML=`<section class=card><h1>Catalog Manager</h1><div class=row>\n <label class="field grow">Search<input id=q placeholder="Search catalogs…"></label>\n <label class=field>Station<select id=ch><option value="">All Channels (${sum.length})</option>${sum.map(c=>`<option value="${c.number}">${c.number} ${esc(c.name)}</option>`).join(\'\')}</select></label>\n <button onclick="loadCatalog()">Search</button><button class=alt onclick="q.value=\'\';ch.value=\'\';loadCatalog()">Clear</button>\n <button onclick="rebuild()">Rebuild Catalog</button></div><p id=msg class=msg></p><div id=results></div></section>`;\n loadCatalog();\n}\nasync function loadCatalog(){\n const d=await api(`/api/catalog?q=${encodeURIComponent(q.value)}&channel=${ch.value}`);\n results.innerHTML=d.length?`<table><tr><th>Channel</th><th>Station</th><th>Title</th><th>Duration</th></tr>${d.map(e=>`<tr><td>${e.channel}</td><td>${esc(e.station)}</td><td>${esc(e.title)}</td><td>${Math.round(e.duration/60)} min</td></tr>`).join(\'\')}</table>`:\'<p class=empty>No catalog entries. Drag videos into a channel folder, then rebuild.</p>\';\n}\nasync function rebuild(){note(\'Rebuilding…\');await post(\'/api/rebuild\');note(\'Catalog rebuilt 🦊\');if(page===\'catalog\')loadCatalog()}\nasync function schedule(){\n const sum=await api(\'/api/summary\');\n app.innerHTML=`<section class=card><h1>Schedule Manager</h1><h2>Search</h2><div class=row>\n <label class="field grow">Search schedules<input id=q placeholder="Search All Schedules…"></label>\n <label class=field>Station<select id=ch><option value="">All Channels (${sum.length})</option>${sum.map(c=>`<option value="${c.number}">${c.number} ${esc(c.name)}</option>`).join(\'\')}</select></label>\n <button onclick="loadSchedule()">Search</button><button class=alt onclick="q.value=\'\';ch.value=\'\';loadSchedule()">Clear</button></div>\n <h2>Schedule Operations</h2><div class=row><label class=field>Time to Add<select id=amt>\n <option value="3600">Hour</option><option value="86400">Day</option><option value="604800">Week</option><option value="2592000" selected>Month</option></select></label>\n <button onclick="addTime()">Add Time</button><button class=alt onclick="resetSched()">Reset Schedule</button></div>\n <p id=msg class=msg></p><div id=results></div></section>`;\n loadSchedule();\n}\nasync function loadSchedule(){\n const d=await api(`/api/schedule?q=${encodeURIComponent(q.value)}&channel=${ch.value}`);\n results.innerHTML=d.length?`<table><tr><th>Channel</th><th>Station</th><th>Title</th><th>Start</th><th>End</th></tr>${d.map(e=>`<tr><td>${e.channel}</td><td>${esc(e.station)}</td><td>${esc(e.title)}</td><td>${fmt(e.start)}</td><td>${fmt(e.end)}</td></tr>`).join(\'\')}</table>`:\'<p class=empty>No programming data yet.</p>\';\n}\nasync function addTime(){const d=await post(\'/api/schedule/add\',{seconds:+amt.value});note(\'Schedule shifted. Offset: \'+Math.round(d.offset/3600)+\' hrs\');loadSchedule()}\nasync function resetSched(){await post(\'/api/schedule/reset\');note(\'Schedule reset 🦊\');loadSchedule()}\nasync function guide(){\n const d=await api(\'/api/guide-grid\');\n app.innerHTML=`<section class=card><h1>Guide</h1><p class=small>${new Date().toLocaleTimeString()} • Tap a channel to tune</p>\n <div class=guide><table><tr><th>Channel</th><th>Now</th><th>Next</th><th>Later</th><th>After</th></tr>\n ${d.map(c=>`<tr><td><button onclick="tune(${c.number})">${c.number}</button><br>${esc(c.name)}</td>\n ${[0,1,2,3].map(i=>c.slots[i]?`<td class=slot>${esc(c.slots[i].title)}<br><span class=small>${clock(c.slots[i].start)}</span></td>`:\'<td class=empty>No Programming Data</td>\').join(\'\')}</tr>`).join(\'\')}\n </table></div><p id=msg class=msg></p></section>`;\n}\nasync function tune(n){const s=await post(\'/api/tune\',{channel:n});note(\'CH \'+s.channel+\' \'+s.name+\' — \'+s.now);if(page===\'remote\')loadRemote()}\nasync function stations(){\n const d=await api(\'/api/stations\');\n app.innerHTML=`<section class=card><div class=row style="justify-content:space-between"><div><h1>Station Manager</h1><p class=small>Manage your GrenStation channel configurations</p></div>\n <button onclick="editStation()">+ Create New Station</button></div>\n <div class=row><label class=field>Type<select id=kind onchange="stations()"><option value="">All Types</option><option ${kind?.value===\'video\'?\'selected\':\'\'}>video</option><option ${kind?.value===\'guide\'?\'selected\':\'\'}>guide</option></select></label>\n <label class="field grow">Search<input id=q placeholder="Search stations…" oninput="filterStations()"></label></div>\n <p id=msg class=msg></p><div id=editor></div><div class=grid id=cards>\n ${d.map(c=>`<article class=station data-name="${esc(c.name.toLowerCase())}" data-kind="${c.kind}"><span class=num>#${c.number}</span><h3>${esc(c.name)}</h3>\n <span class=tag>${c.kind.toUpperCase()}</span><p>${c.kind===\'guide\'?\'Program guide\':\'Continuous loop\'}<br><span class=small>${esc(c.folder)} • ${c.entries} entries</span></p>\n <button onclick=\'editStation(${JSON.stringify(c)})\'>Edit Config</button> <button class=alt onclick="dup(${c.number})">Duplicate</button>\n ${c.number!==3?`<button class=alt onclick="delStation(${c.number})">Delete</button>`:\'\'}</article>`).join(\'\')}</div></section>`;\n filterStations();\n}\nfunction filterStations(){document.querySelectorAll(\'.station\').forEach(e=>e.style.display=(!q.value||e.dataset.name.includes(q.value.toLowerCase()))&&(!kind.value||e.dataset.kind===kind.value)?\'\':\'none\')}\nfunction editStation(c={}){editor.innerHTML=`<form class=card onsubmit="saveStation(event)"><h2>${c.number?\'Edit\':\'Create\'} Station</h2><div class=row>\n <label class=field>Number<input id=snum type=number required value="${c.number||\'\'}"></label>\n <label class="field grow">Name<input id=sname required value="${esc(c.name||\'\')}"></label>\n <label class=field>Kind<select id=skind><option ${c.kind===\'video\'?\'selected\':\'\'}>video</option><option ${c.kind===\'guide\'?\'selected\':\'\'}>guide</option></select></label>\n <label class="field grow">Folder<input id=sfolder value="${esc(c.folder||\'\')}" placeholder="channels/99-my-station"></label>\n <button>Save Station</button></div></form>`;editor.scrollIntoView()}\nasync function saveStation(e){e.preventDefault();await post(\'/api/stations\',{number:+snum.value,name:sname.value,kind:skind.value,folder:sfolder.value});stations()}\nasync function dup(n){await post(\'/api/stations/duplicate\',{number:n});stations()}\nasync function delStation(n){if(confirm(\'Delete station \'+n+\'? Files stay on disk.\')){await post(\'/api/stations/delete\',{number:n});stations()}}\nasync function remote(){\n app.innerHTML=`<div class=remote><h1 style="text-align:center">🦊 GrenStation</h1><div id=now>Loading…</div>\n <div class=keys>${[1,2,3,4,5,6,7,8,9].map(n=>`<button onclick="digit(${n})">${n}</button>`).join(\'\')}\n <button onclick="entry=\'\'">CLR</button><button onclick="digit(0)">0</button><button onclick="goEntry()">GO</button>\n <button onclick="step(-1)">CH −</button><button onclick="tune(3)">GUIDE</button><button onclick="step(1)">CH +</button>\n <button onclick="vol(-5)">VOL −</button><button onclick="pause()">⏯</button><button onclick="vol(5)">VOL +</button></div>\n <div id=chanlist></div><p id=msg class=msg></p></div>`;\n loadRemote();\n}\nlet entry=\'\';\nfunction digit(n){entry=(entry+n).slice(-3);note(\'CH \'+entry)}\nasync function goEntry(){if(entry)await tune(+entry);entry=\'\'}\nasync function step(d){await post(\'/api/channel/\'+(d>0?\'up\':\'down\'));loadRemote()}\nasync function vol(d){await post(\'/api/volume\',{delta:d});loadRemote()}\nasync function pause(){await post(\'/api/pause\');loadRemote()}\nasync function loadRemote(){\n const [s,g]=await Promise.all([api(\'/api/status\'),api(\'/api/guide\')]);\n now.textContent=\'CH \'+s.channel+\' \'+s.name+\' — \'+s.now+(s.paused?\' ⏸\':\'\');\n chanlist.innerHTML=g.map(c=>`<button onclick="tune(${c.number})"><b>${c.number}</b> ${esc(c.name)} — ${esc(c.now)}</button>`).join(\'\');\n}\nasync function manage(){\n const d=await api(\'/api/manage\');document.body.className=d.theme===\'peach\'?\'\':d.theme;\n app.innerHTML=`<section class=card><h1>Manage GrenStation</h1><h2>Server</h2>\n <p><b>Service</b> running • <b>Stations</b> ${d.stations} • <b>Now</b> CH ${d.status.channel} ${esc(d.status.name)}</p>\n <div class=row><button onclick="restart()">Restart Playback</button><button class=alt onclick="stopPlayback()">Stop Playback</button>\n <button class=alt onclick="rebuild()">Rebuild Catalog</button></div>\n <h2>System Configuration</h2><p class=small>Channels live in channels.json. Drag videos into channel folders, then rebuild.</p>\n <h2>On Air</h2><div class=grid><form class=station onsubmit="ticker(event)"><h3>Ticker</h3>\n <label class=field>Message<input id=tmsg value="${esc(d.ticker)}" placeholder="Enter ticker message…"></label>\n <label class=field>Header<input id=thead value="GREN"></label><label class=field>Count<input id=tcount type=number value=2 min=1 max=10></label>\n <label class=field>Style<select id=tstyle><option>Peach Fox</option><option>Gren Gear</option></select></label><button>Send Ticker</button></form>\n <form class=station onsubmit="breakin(event)"><h3>Break-In</h3><p class=small>Interrupt programming with a video inside the GrenStation folder.</p>\n <label class=field>Video path<input id=bpath value="${esc(d.breakin)}" placeholder="channels/02-gg-learn/standby.mp4"></label><button>Break In</button></form></div>\n <h2>Browser Settings</h2><label class=field>Theme<select id=theme onchange="setTheme()">\n <option value=peach ${d.theme===\'peach\'?\'selected\':\'\'}>Peach Fox</option><option value=cream ${d.theme===\'cream\'?\'selected\':\'\'}>Cream</option>\n <option value=navy ${d.theme===\'navy\'?\'selected\':\'\'}>Navy</option></select></label>\n <label><input type=checkbox checked onchange="localStorage.setItem(\'grenScroll\',this.checked)"> Guide Auto-Scroll</label>\n <h2>About GrenStation</h2><p>Peach-fox broadcast TV for your own files. MIT © Evergren / Gren Gear.</p><p id=msg class=msg></p></section>`;\n}\nasync function restart(){await post(\'/api/restart\');note(\'Playback restarted 🦊\')}\nasync function stopPlayback(){await post(\'/api/stop\');note(\'Playback stopped\')}\nasync function ticker(e){e.preventDefault();await post(\'/api/ticker\',{message:tmsg.value,header:thead.value,count:+tcount.value,style:tstyle.value});note(\'Ticker sent 🦊\')}\nasync function breakin(e){e.preventDefault();try{await post(\'/api/breakin\',{path:bpath.value});note(\'Break-in playing\')}catch(err){note(err.message)}}\nasync function setTheme(){await post(\'/api/theme\',{theme:theme.value});document.body.className=theme.value===\'peach\'?\'\':theme.value;note(\'Theme saved\')}\n({home,catalog,schedule,guide,stations,remote,manage}[page])().catch(e=>app.innerHTML=\'<section class=card><h1>Oops</h1><p>\'+esc(e.message)+\'</p></section>\');\n</script></body></html>'
+# Backwards-compatible name used by earlier builds/tests.
+REMOTE_HTML = WEB_HTML
 
 def make_handler(station: GrenStation, token: str = ""):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a): pass
-        def _auth(self) -> bool:
-            return not token or self.headers.get("X-GrenStation-Token") == token
-        def _json(self, obj, code=200):
-            body = json.dumps(obj).encode()
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers(); self.wfile.write(body)
+        def _auth(self): return not token or self.headers.get("X-GrenStation-Token") == token
+        def _send(self, body, ctype, code=200):
+            if isinstance(body, str): body = body.encode()
+            self.send_response(code); self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body))); self.end_headers()
+            self.wfile.write(body)
+        def _json(self, obj, code=200): self._send(json.dumps(obj), "application/json", code)
         def do_GET(self):
-            if self.path == "/":
-                body = REMOTE_HTML.encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers(); self.wfile.write(body); return
-            if not self._auth():
-                return self._json({"error": "bad token"}, 401)
-            if self.path == "/api/status":
-                return self._json(station.status())
-            if self.path == "/api/guide":
-                return self._json(station.guide_data())
+            u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            if u.path in PAGES:
+                return self._send(WEB_HTML, "text/html; charset=utf-8")
+            if not self._auth(): return self._json({"error": "bad token"}, 401)
+            routes = {
+                "/api/status": lambda: station.status(),
+                "/api/guide": lambda: station.guide_data(),
+                "/api/guide-grid": lambda: station.guide_grid(),
+                "/api/summary": lambda: station.summary(),
+                "/api/catalog": lambda: station.catalog_data(q.get("q",""), q.get("channel") or None),
+                "/api/schedule": lambda: station.schedule_data(q.get("q",""), q.get("channel") or None),
+                "/api/stations": lambda: station.stations_data(),
+                "/api/manage": lambda: station.manage_data(),
+            }
+            if u.path in routes:
+                try: return self._json(routes[u.path]())
+                except Exception as e: return self._json({"error": str(e)}, 400)
             return self._json({"error": "not found"}, 404)
         def do_POST(self):
-            if not self._auth():
-                return self._json({"error": "bad token"}, 401)
+            if not self._auth(): return self._json({"error": "bad token"}, 401)
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 body = json.loads(self.rfile.read(n) or b"{}")
-                if self.path == "/api/tune":
-                    return self._json(station.tune(int(body["channel"])))
-                if self.path == "/api/channel/up":
-                    return self._json(station.step(1))
-                if self.path == "/api/channel/down":
-                    return self._json(station.step(-1))
-                if self.path == "/api/pause":
+                p = urlparse(self.path).path
+                if p == "/api/tune": return self._json(station.tune(int(body["channel"])))
+                if p == "/api/channel/up": return self._json(station.step(1))
+                if p == "/api/channel/down": return self._json(station.step(-1))
+                if p == "/api/pause":
                     station.player.pause_toggle(); station.paused = not station.paused
                     return self._json(station.status())
-                if self.path == "/api/volume":
-                    station.volume = station.player.set_volume(
-                        station.volume + int(body.get("delta", 0)))
+                if p == "/api/volume":
+                    station.volume = station.player.set_volume(station.volume + int(body.get("delta", 0)))
                     return self._json(station.status())
-                if self.path == "/api/rebuild":
-                    station.rebuild(); return self._json({"ok": True})
+                if p == "/api/rebuild": station.rebuild(); return self._json({"ok": True})
+                if p == "/api/stations": return self._json(station.save_station(body))
+                if p == "/api/stations/duplicate": return self._json(station.duplicate_station(int(body["number"])))
+                if p == "/api/stations/delete": return self._json(station.delete_station(int(body["number"])))
+                if p == "/api/schedule/add": return self._json(station.add_schedule_time(float(body["seconds"])))
+                if p == "/api/schedule/reset": return self._json(station.reset_schedule())
+                if p == "/api/ticker":
+                    return self._json(station.send_ticker(body.get("message",""), body.get("header","GREN"),
+                                      body.get("count",2), body.get("style","Peach Fox")))
+                if p == "/api/breakin": return self._json(station.break_in(body["path"]))
+                if p == "/api/theme": return self._json(station.set_theme(body["theme"]))
+                if p == "/api/restart": return self._json(station.tune(station.current))
+                if p == "/api/stop": station.player.stop(); return self._json({"ok": True})
             except Exception as e:
                 return self._json({"error": str(e)}, 400)
             return self._json({"error": "not found"}, 404)
@@ -88,5 +79,5 @@ def make_handler(station: GrenStation, token: str = ""):
 def serve(station: GrenStation, host: str = "0.0.0.0", port: int = 4243):
     token = os.environ.get("GRENSTATION_TOKEN", "")
     server = ThreadingHTTPServer((host, port), make_handler(station, token))
-    print(f"GrenStation remote: http://{host}:{port}/")
+    print(f"GrenStation web console: http://{host}:{port}/")
     server.serve_forever()
