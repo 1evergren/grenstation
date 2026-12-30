@@ -1,0 +1,207 @@
+{
+  "channels": [
+    {
+      "number": 2,
+      "name": "GG Learn",
+      "folder": "channels/02-gg-learn",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 3,
+      "name": "Gren Gear Guide",
+      "folder": "channels/03-guide",
+      "kind": "guide",
+      "logo": ""
+    },
+    {
+      "number": 6,
+      "name": "GG Toons",
+      "folder": "channels/06-gg-toons",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 7,
+      "name": "Retro Ads",
+      "folder": "channels/07-retro-ads",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 8,
+      "name": "Gren Jr",
+      "folder": "channels/08-gren-jr",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 9,
+      "name": "Grenerang",
+      "folder": "channels/09-grenerang",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 10,
+      "name": "GG Family",
+      "folder": "channels/10-gg-family",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 11,
+      "name": "Grenteen",
+      "folder": "channels/11-grenteen",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 23,
+      "name": "GG Latino",
+      "folder": "channels/23-gg-latino",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 32,
+      "name": "Disgren Channel",
+      "folder": "channels/32-disgren",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 40,
+      "name": "GG Drama",
+      "folder": "channels/40-gg-drama",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 41,
+      "name": "GG Movies",
+      "folder": "channels/41-gg-movies",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 42,
+      "name": "GG Comedy",
+      "folder": "channels/42-gg-comedy",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 43,
+      "name": "GG Edge",
+      "folder": "channels/43-gg-edge",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 44,
+      "name": "GG Classic Movies",
+      "folder": "channels/44-gg-classic-movies",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 48,
+      "name": "GG Culture",
+      "folder": "channels/48-gg-culture",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 49,
+      "name": "GG Music TV",
+      "folder": "channels/49-gg-music-tv",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 51,
+      "name": "GG Latino 2",
+      "folder": "channels/51-gg-latino-2",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 52,
+      "name": "GG Laughs",
+      "folder": "channels/52-gg-laughs",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 53,
+      "name": "GG Action",
+      "folder": "channels/53-gg-action",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 54,
+      "name": "GG Sci-Fi",
+      "folder": "channels/54-gg-sci-fi",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 55,
+      "name": "GG Feelgood",
+      "folder": "channels/55-gg-feelgood",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 56,
+      "name": "GG Stories",
+      "folder": "channels/56-gg-stories",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 63,
+      "name": "GG Weather",
+      "folder": "channels/63-gg-weather",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 64,
+      "name": "GG Money",
+      "folder": "channels/64-gg-money",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 70,
+      "name": "GG Wild",
+      "folder": "channels/70-gg-wild",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 71,
+      "name": "GG History",
+      "folder": "channels/71-gg-history",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 76,
+      "name": "GG Kitchen",
+      "folder": "channels/76-gg-kitchen",
+      "kind": "video",
+      "logo": ""
+    },
+    {
+      "number": 80,
+      "name": "GG Sports",
+      "folder": "channels/80-gg-sports",
+      "kind": "video",
+      "logo": ""
+    }
+  ]
+}
